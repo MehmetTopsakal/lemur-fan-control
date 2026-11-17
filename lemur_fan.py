@@ -62,26 +62,21 @@ class Sensors:
         self.temperatures = []
         self.fan = None
         self.pwm = None
-        found_cpu = False
         for hwmon in sorted((SYS / 'class/hwmon').glob('hwmon*')):
             try:
                 name = read_text(hwmon / 'name')
             except OSError:
                 continue
-            if name == 'coretemp':
-                paths = sorted(hwmon.glob('temp*_input'))
-                found_cpu |= bool(paths)
-                self.temperatures.extend(paths)
-            elif name == 'system76_acpi':
+            if name == 'system76_acpi':
                 self.temperatures.extend(sorted(hwmon.glob('temp*_input')))
                 self.fan = hwmon / 'fan1_input'
                 self.pwm = hwmon / 'pwm1'
-        if not found_cpu or self.fan is None:
-            raise FanError('Required coretemp and system76_acpi sensors were not found.')
+        if not self.temperatures or self.fan is None:
+            raise FanError('Required system76_acpi temperature and fan sensors were not found.')
 
     def sample(self):
-        # Every discovered CPU/EC sensor must remain readable. Never silently
-        # continue with a subset after a sensor failure.
+        # Every discovered system76_acpi temperature must remain readable.
+        # Never fall back to another driver after an EC sensor failure.
         values = []
         try:
             for path in self.temperatures:
@@ -522,7 +517,7 @@ def main(argv=None):
             else:
                 print(f"{info['vendor']} {info['product']} ({info['model']})")
                 print(f"Firmware: {info['firmware']}")
-                print(f"CPU/EC maximum: {info['temperature_c']:.1f} C | "
+                print(f"system76_acpi temperature: {info['temperature_c']:.1f} C | "
                       f"fan: {info['rpm']} RPM | duty: {info['duty_percent']:.1f}%")
                 print('Manual control: requires root, /dev/port, and compatible Open EC firmware.')
             return 0

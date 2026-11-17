@@ -27,7 +27,11 @@ The terminal equivalent is:
 Using the window
 ----------------
 
-* Temperature, fan RPM, and measured PWM duty update from live Linux sensors.
+* EC temperature, fan RPM, and measured PWM duty come from system76_acpi.
+  Only EC temperature channels are used for the display and fan-control
+  targets, including the thermal override. If multiple EC channels are
+  exposed, the highest is used. coretemp readings are ignored; a missing or
+  invalid EC temperature stops control without using another driver.
 * Temperature curve follows the profile shown in the graph. Edit its
   temperature:duty pairs before starting; Reset restores the package default.
   Profile edits apply to this window only.

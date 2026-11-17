@@ -150,6 +150,15 @@ raise SystemExit(fan.main(['curve', '--continuous', '--dry-run']))
 
 
 class TransportTests(unittest.TestCase):
+    def setUp(self):
+        # These tests exercise the authorization fallback without depending on
+        # whether the real desktop already has a protected helper installed.
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        helper = patch.object(gui, 'INSTALLED_HELPER', Path(directory.name) / 'helper')
+        helper.start()
+        self.addCleanup(helper.stop)
+
     def test_validates_with_current_cli_limits(self):
         args = gui.backend_arguments(['curve', '--continuous', '--points', fan.DEFAULT_CURVE])
         self.assertEqual(args.points, fan.parse_curve(fan.DEFAULT_CURVE))

@@ -140,6 +140,13 @@ password-free fan control.
 
 ## Default fan curve and operating limits
 
+The displayed temperature and fan-control input come exclusively from
+`system76_acpi` temperature channels (`temp*_input`). When multiple EC channels
+are exposed, the highest EC reading is used. `coretemp` CPU package/core
+readings are not used or required. Missing or invalid EC readings stop control
+without falling back to another temperature driver. The thermal override also
+uses this EC temperature.
+
 The default curve is `45:20,65:30,75:50,80:85,85:100`, sampled every two
 seconds. The requested minimum is 20% PWM, not a percentage of maximum RPM or
 a guarantee the motor spins. Duties interpolate between points; increases

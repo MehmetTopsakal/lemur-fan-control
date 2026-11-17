@@ -309,7 +309,7 @@ def run_gui(demo=False, smoke_test=None, test_driver=None):
             metrics = Gtk.Box(spacing=12, homogeneous=True)
             self.values = {}
             for key, name, hint in (
-                ('temperature', 'CPU / EC temperature', 'Hottest sensor'),
+                ('temperature', 'EC temperature', 'system76_acpi'),
                 ('rpm', 'Fan speed', 'Measured rotation'),
                 ('duty', 'Measured duty', 'Current PWM signal'),
                 ('target', 'Requested duty', 'Shown while running')):
@@ -513,7 +513,7 @@ def run_gui(demo=False, smoke_test=None, test_driver=None):
             self.values['temperature'].set_text(f"{sample['temperature_c']:.1f} °C")
             self.values['rpm'].set_text(f"{sample['rpm']:,}")
             self.values['duty'].set_text(f"{sample['duty_percent']:.1f}%")
-            self.sensor_note.set_text('Live sensors · measured duty is PWM, not a percentage of maximum RPM.')
+            self.sensor_note.set_text('Live system76_acpi sensors · measured duty is PWM, not a percentage of maximum RPM.')
             self.update_graph()
 
         def set_busy(self, busy):

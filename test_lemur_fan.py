@@ -254,25 +254,85 @@ class InputAndProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(fan.FanError, 'Unsupported'):
             ec.command(6)  # EC reset is deliberately unavailable.
 
-    def test_missing_single_cpu_sensor_is_not_silently_ignored(self):
+
+class SensorTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def fixture(self, cpu_temperatures=('95000',), ec_temperatures=('55000',)):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             hwmon = root / 'class/hwmon'
             cpu = hwmon / 'hwmon0'
             ec = hwmon / 'hwmon1'
-            cpu.mkdir(parents=True)
             ec.mkdir(parents=True)
-            for directory, values in ((cpu, {'name': 'coretemp', 'temp1_input': '50000',
-                                            'temp2_input': '60000'}),
-                                      (ec, {'name': 'system76_acpi', 'temp1_input': '55000',
-                                            'fan1_input': '2000', 'pwm1': '153'})):
-                for name, value in values.items():
-                    (directory / name).write_text(value)
+            for name, value in {'name': 'system76_acpi', 'fan1_input': '2000', 'pwm1': '153'}.items():
+                (ec / name).write_text(value)
+            for index, value in enumerate(ec_temperatures, 1):
+                (ec / f'temp{index}_input').write_text(value)
+            if cpu_temperatures is not None:
+                cpu.mkdir(parents=True)
+                (cpu / 'name').write_text('coretemp')
+                for index, value in enumerate(cpu_temperatures, 1):
+                    (cpu / f'temp{index}_input').write_text(value)
             with patch.object(fan, 'SYS', root):
-                sensors = fan.Sensors()
-                self.assertEqual(sensors.sample()['temperature_c'], 60)
-                (cpu / 'temp2_input').unlink()
-                with self.assertRaisesRegex(fan.FanError, 'Sensor failure'):
+                yield cpu, ec
+
+    def test_higher_coretemp_readings_are_not_used_or_read(self):
+        with self.fixture() as (cpu, ec), patch.object(fan, 'read_text', wraps=fan.read_text) as read:
+            sensors = fan.Sensors()
+            self.assertEqual(sensors.temperatures, [ec / 'temp1_input'])
+            self.assertEqual(sensors.sample(), dict(temperature_c=55, rpm=2000, duty_percent=60))
+            self.assertNotIn(cpu / 'temp1_input', [call.args[0] for call in read.call_args_list])
+            # A hotter CPU package no longer overrides the EC-based curve.
+            self.assertEqual(fan.Policy(args('curve')).target(sensors.sample()['temperature_c'], 0), 25)
+
+    def test_coretemp_is_not_required(self):
+        with self.fixture(cpu_temperatures=None):
+            self.assertEqual(fan.Sensors().sample()['temperature_c'], 55)
+
+    def test_broken_or_disappearing_coretemp_is_ignored(self):
+        with self.fixture(cpu_temperatures=('invalid',)) as (cpu, _):
+            sensors = fan.Sensors()
+            self.assertEqual(sensors.sample()['temperature_c'], 55)
+            (cpu / 'temp1_input').unlink()
+            self.assertEqual(sensors.sample()['temperature_c'], 55)
+
+    def test_maximum_is_taken_only_across_ec_channels(self):
+        with self.fixture(ec_temperatures=('55000', '65000')):
+            self.assertEqual(fan.Sensors().sample()['temperature_c'], 65)
+
+    def test_missing_ec_temperature_is_rejected_despite_valid_coretemp(self):
+        with self.fixture(ec_temperatures=()):
+            with self.assertRaisesRegex(fan.FanError, 'system76_acpi temperature'):
+                fan.Sensors()
+
+    def test_missing_ec_driver_does_not_fall_back_to_coretemp(self):
+        with self.fixture() as (_, ec):
+            (ec / 'name').write_text('other_driver')
+            with self.assertRaisesRegex(fan.FanError, 'system76_acpi temperature'):
+                fan.Sensors()
+
+    def test_invalid_ec_temperature_does_not_fall_back_to_coretemp(self):
+        with self.fixture() as (_, ec):
+            sensors = fan.Sensors()
+            for value in ('invalid', '0', '126000'):
+                (ec / 'temp1_input').write_text(value)
+                with self.subTest(value=value), self.assertRaisesRegex(fan.FanError, 'Sensor failure'):
+                    sensors.sample()
+
+    def test_missing_discovered_ec_channel_is_not_silently_ignored(self):
+        with self.fixture(ec_temperatures=('55000', '65000')) as (_, ec):
+            sensors = fan.Sensors()
+            (ec / 'temp2_input').unlink()
+            with self.assertRaisesRegex(fan.FanError, 'Sensor failure'):
+                sensors.sample()
+
+    def test_ec_fan_telemetry_is_still_validated(self):
+        with self.fixture() as (_, ec):
+            sensors = fan.Sensors()
+            for name, value in (('fan1_input', 'invalid'), ('fan1_input', '20001'), ('pwm1', '256')):
+                (ec / 'fan1_input').write_text('2000')
+                (ec / name).write_text(value)
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(fan.FanError, 'Sensor failure'):
                     sensors.sample()
 
 
